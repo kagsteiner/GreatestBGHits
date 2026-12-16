@@ -600,6 +600,15 @@ button.secondary {
   color: var(--muted);
 }
 
+/* Friendly match: a decision by the equity it lost (--loss, 100% for the worst). */
+.play-log-decision {
+  color: color-mix(in srgb, #ff0000 var(--loss), var(--text));
+}
+
+html[data-theme="classic"] .play-log-decision {
+  color: color-mix(in srgb, #ff0000 var(--loss), #000000);
+}
+
 /* Play page: fast move entry. */
 
 .engine-max-toggle[hidden],

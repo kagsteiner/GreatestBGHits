@@ -188,6 +188,19 @@ function flagText(event) {
   return ` ⚑ ${(window.analysisText?.gradeLabel(event.loss) || event.grade).toLowerCase()}`;
 }
 
+// The lines of the move list that tell a decision whose quality is known. A
+// double is not among them: its grade comes once it is answered.
+const DECISIONS = ['move', 'no-double', 'double-graded', 'take', 'pass'];
+// Losing this much equity or more is shown in full red.
+const WORST_LOSS = 0.5;
+
+/** Color a decision by what it lost: from black (nothing) to red, see .play-log-decision. */
+function colorByLoss(line, event) {
+  if (!DECISIONS.includes(event.type)) return;
+  line.classList.add('play-log-decision');
+  line.style.setProperty('--loss', `${Math.min((event.loss || 0) / WORST_LOSS, 1) * 100}%`);
+}
+
 function describeEvent(event) {
   const who = event.who ? nameOf(event.who) : '';
   const flag = flagText(event);
@@ -235,7 +248,9 @@ function renderLog(match) {
     if (soundsLive && !past) delay = eventSound(event, delay);
     const text = describeEvent(event);
     if (!text) continue;
-    log.appendChild(make('li', `play-log-${event.who === table.you ? 'you' : (event.who ? 'engine' : 'info')}`, text));
+    const line = make('li', `play-log-${event.who === table.you ? 'you' : (event.who ? 'engine' : 'info')}`, text);
+    colorByLoss(line, event);
+    log.appendChild(line);
   }
   log.scrollTop = log.scrollHeight;
 }

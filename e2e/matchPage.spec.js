@@ -105,6 +105,9 @@ test('between friends: dice and cube can be clicked, a mistake can be marked', a
     await mark.click();
     await expect(mark).toHaveText('★ Marked');
     await expect(fred.locator('#playFeedback .play-flag strong')).toContainText('Karl: ');
+    // In the move list the 0.2 lost are 40% of the way from black to red.
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'classic'));
+    await expect(page.locator('#playLog .play-log-decision').last()).toHaveCSS('color', /^(color\(srgb 0\.4 0 0\)|rgb\(102, 0, 0\))$/);
 
     await expect(fred.locator('#rollBtn')).toBeVisible();
     await expect(fred.locator('#dice .die.ready')).toHaveCount(2);
