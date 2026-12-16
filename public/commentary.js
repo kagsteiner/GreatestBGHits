@@ -1,26 +1,49 @@
-/* The commentators of the friendly match: German voices that say a sentence
-   about a notable moment. The server writes and speaks it when a page asks for
-   it, and it plays here while it is still being spoken: raw 16-bit PCM, mono,
-   24 kHz. A comment that comes too late, or fails, is left out. */
+/* The commentator of the friendly match: a German voice that says a sentence
+   about a notable moment, the same for both players. The server chooses the
+   voice, and writes and speaks the comment when a page asks for it; it plays
+   here while it is still being spoken: raw 16-bit PCM, mono, 24 kHz. A comment
+   that comes too late, or fails, is left out. The #commentatorToggle checkbox
+   turns it on and off for this player. */
+import { $ } from './boardView.js';
 import { playHeaders } from './playClient.js';
-import { addVoice, chosenVoice } from './sounds.js';
+import { soundOn } from './sounds.js';
 
 const SAMPLE_RATE = 24000;
-const KEY_PREFIX = 'comment-';
-const DESCRIPTIONS = { female: 'German commentator, female voice', male: 'German commentator, male voice' };
+const STORAGE = 'bgCommentator';
 // The match has moved on when a comment has not started this long after its moment.
 const TOO_LATE_MS = 10000;
 // Heard at once, a piece could run out before the next one arrives.
 const HEAD_START_S = 0.15;
 
+// Whether the server has a commentator, and the player wants to hear it.
+let offered = false;
+let wanted = stored();
 let context = null;
 let latest = null;
 // When the comment now playing ends, in the context's time.
 let busyUntil = 0;
 
+function stored() {
+  try {
+    return window.localStorage.getItem(STORAGE) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function store(on) {
+  try {
+    window.localStorage.setItem(STORAGE, on ? '1' : '0');
+  } catch {
+    // the commentator is back next time
+  }
+}
+
+const listening = () => offered && wanted && soundOn();
+
 /** Browsers let a page speak only after a click or key on it, and may stop it again in the background. */
 function unlock() {
-  if (!chosenVoice().startsWith(KEY_PREFIX)) return;
+  if (!listening()) return;
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!Context) return;
   context = context || new Context({ sampleRate: SAMPLE_RATE });
@@ -40,18 +63,17 @@ function schedule(bytes, time) {
   return time + buffer.duration;
 }
 
-async function speak(id, voice) {
+async function speak(id) {
   const asked = performance.now();
-  const query = new URLSearchParams({ id, voice: voice.slice(KEY_PREFIX.length) });
-  const response = await window.fetch(`friend/comment?${query}`, { headers: playHeaders() });
+  const response = await window.fetch(`friend/comment?${new URLSearchParams({ id })}`, { headers: playHeaders() });
   if (!response.ok || !response.body) return;
   const reader = response.body.getReader();
   let rest = new Uint8Array(0);
   let time = null;
   for (;;) {
     const { done, value } = await reader.read();
-    // The player may have switched the voice or the sound off meanwhile.
-    if (done || chosenVoice() !== voice || context?.state !== 'running') break;
+    // The player may have switched the commentator or the sound off meanwhile.
+    if (done || !listening() || context?.state !== 'running') break;
     if (time === null) {
       // Never over the comment before; by then this one may be too old.
       const wait = Math.max(0, busyUntil - context.currentTime);
@@ -70,18 +92,29 @@ async function speak(id, voice) {
 }
 
 function say(id) {
-  const voice = chosenVoice();
-  if (!voice.startsWith(KEY_PREFIX)) return;
+  // Without a click on the page so far it could not be heard, so it need not be spoken.
+  if (!listening() || !context) return;
   unlock();
   // No comment this time.
-  speak(id, voice).catch(() => {});
+  speak(id).catch(() => {});
 }
 
-/** Put the server's commentators ({ female: 'name', male: 'name' }) into the speech menu. */
-export function offerCommentators(voices) {
-  for (const [key, name] of Object.entries(voices || {})) {
-    addVoice(`${KEY_PREFIX}${key}`, `${name} (German)`, DESCRIPTIONS[key] || 'German commentator', () => say('greeting'));
-  }
+/** Connect the #commentatorToggle checkbox; the choice is remembered. */
+export function initCommentator() {
+  const toggle = $('#commentatorToggle');
+  toggle.checked = wanted;
+  toggle.addEventListener('change', () => {
+    wanted = toggle.checked;
+    store(wanted);
+    unlock();
+    say('greeting');
+  });
+}
+
+/** Whether the server has a commentator; only then there is something to switch. */
+export function offerCommentator(available) {
+  offered = available;
+  $('#commentatorRow').hidden = !available;
 }
 
 /** The latest comment of the match, by its id: say it if it is a new one. */

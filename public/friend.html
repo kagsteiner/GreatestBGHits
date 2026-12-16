@@ -29,7 +29,7 @@
           <input type="checkbox" id="soundToggle" checked>
           Sound
         </label>
-        <label class="menu-row" title="A voice says &quot;awesome&quot; when a player makes the best move: Luna and Theo say it calmly, Sunny and Max with gusto. The commentators instead have something to say, in German, about the notable moments">
+        <label class="menu-row" title="A voice says &quot;awesome&quot; when a player makes the best move: Luna and Theo say it calmly, Sunny and Max with gusto">
           Speech
           <select id="speechSelect" class="speech-select">
             <option value="none">none</option>
@@ -38,6 +38,10 @@
             <option value="female" title="enthusiastic">Sunny</option>
             <option value="male" title="enthusiastic">Max</option>
           </select>
+        </label>
+        <label class="menu-row" id="commentatorRow" title="A voice comments on the notable moments of the match, in German. You both hear the same" hidden>
+          <input type="checkbox" id="commentatorToggle" checked>
+          Commentator
         </label>
       </template>
     </header>

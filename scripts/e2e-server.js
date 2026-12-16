@@ -5,7 +5,7 @@
 // in matches against the engine and for analyses, with dice that always give 5-1, so
 // matches go the same way every time. POST /__e2e/reset clears the table;
 // POST /__e2e/no-move makes the next roll one that cannot be played. The
-// commentators at the friend table only hum; nothing goes to Gemini.
+// commentator at the friend table only hums; nothing goes to Gemini.
 
 const fs = require('fs');
 const os = require('os');
@@ -223,7 +223,7 @@ table.engineOverride = fakeEngine();
 table.randomInt = dieFive();
 table.waitMs = Infinity;
 table.commentator = createCommentator({
-    config: { voices: { female: 'Leda', male: 'Algieba' } },
+    config: { voice: 'Leda' },
     writeComment: async (moment) => moment.facts.join('. '),
     speakStream: async function* hum() {
         const samples = new Int16Array(4800).map((_, index) => 3000 * Math.sin(index / 10));

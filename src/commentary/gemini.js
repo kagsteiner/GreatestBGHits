@@ -6,11 +6,14 @@
 const URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
 function getConfig(env = process.env) {
+    const voices = { female: env.GEMINI_VOICE_FEMALE || 'Leda', male: env.GEMINI_VOICE_MALE || 'Algieba' };
     return {
         apiKey: env.GEMINI_API_KEY || '',
         textModel: env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash',
         ttsModel: env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts',
-        voices: { female: env.GEMINI_VOICE_FEMALE || 'Leda', male: env.GEMINI_VOICE_MALE || 'Algieba' }
+        voices,
+        // The one both players hear.
+        voice: (env.COMMENTARY_VOICE || '').trim().toLowerCase() === 'male' ? voices.male : voices.female
     };
 }
 

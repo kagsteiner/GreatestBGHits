@@ -592,8 +592,8 @@ class FriendTable extends MatchCore {
         }));
         return {
             you, seats, lengths: FRIEND_LENGTHS, plies: this.plies, notice: this.notice,
-            // The voices to choose from, and the latest comment to fetch.
-            commentary: this.commentator ? { voices: this.commentator.voices, comment: this.commentator.latest(this.match?.id) } : null,
+            // Null without a commentator; else the latest comment to fetch, if any.
+            commentary: this.commentator ? { comment: this.commentator.latest(this.match?.id) } : null,
             adjourned: this.openMatches().filter((open) => open.id !== this.match?.id),
             match: this.match ? this.snapshot(this.match, you) : null
         };

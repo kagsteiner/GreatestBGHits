@@ -88,15 +88,15 @@ describe('the commentator', () => {
         expect(spokenNames({ player1: 'Zorro', player2: 'Xaver' }, ['Anton', 'Bernd'])).toEqual({ player1: 'Zorro', player2: 'Xaver' });
     });
 
-    test('is written once, when first asked for, and spoken once per voice', async () => {
+    test('is written once, when first asked for, and spoken once for both players', async () => {
         const { commentator, writeComment: write, speakStream: say } = setUp();
         commentator.follow(match(turn({ loss: 0.2 })), 0);
         const id = commentator.latest('m1');
         expect(write).not.toHaveBeenCalled();
-        const [one, two, three] = await Promise.all(['female', 'female', 'male'].map((voice) => heard(commentator.listen(id, voice))));
-        expect([one, two, three]).toEqual(['Leda: Autsch, Bernd.', 'Leda: Autsch, Bernd.', 'Algieba: Autsch, Bernd.']);
+        const both = await Promise.all([1, 2].map(() => heard(commentator.listen(id))));
+        expect(both).toEqual(['Leda: Autsch, Bernd.', 'Leda: Autsch, Bernd.']);
         expect(write).toHaveBeenCalledTimes(1);
-        expect(say).toHaveBeenCalledTimes(2);
+        expect(say).toHaveBeenCalledTimes(1);
     });
 
     test('only what the latest action brought is commented', () => {
@@ -111,10 +111,9 @@ describe('the commentator', () => {
     test('a failure reaches only the listener', async () => {
         const { commentator } = setUp({ writeComment: async () => { throw new Error('quota'); } });
         commentator.follow(match(turn({ loss: 0.2 })), 0);
-        await expect(heard(commentator.listen('m1:7', 'male'))).rejects.toThrow('quota');
+        await expect(heard(commentator.listen('m1:7'))).rejects.toThrow('quota');
         expect(() => commentator.follow({ id: 'broken' }, 0)).not.toThrow();
-        expect(commentator.listen('m1:7', 'constructor')).toBeNull();
-        expect(commentator.listen('m1:99', 'male')).toBeNull();
+        expect(commentator.listen('m1:99')).toBeNull();
     });
 
     test('there is none without a key', () => {
@@ -131,6 +130,8 @@ describe('Gemini client', () => {
 
     test('voices come from the environment', () => {
         expect(config.voices.male).toBe('Puck');
+        expect(config.voice).toBe('Leda');
+        expect(getConfig({ GEMINI_VOICE_MALE: 'Puck', COMMENTARY_VOICE: 'male' }).voice).toBe('Puck');
     });
 
     test('writes one clean line from facts and recent comments', async () => {

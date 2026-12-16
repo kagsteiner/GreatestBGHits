@@ -191,7 +191,7 @@ test.describe('friend', () => {
 });
 
 test.describe('friend: the commentator', () => {
-    test('comments on a blunder for the player who chose a voice, and only for them', async ({ page, browser, context, request }) => {
+    test('comments on a blunder for both players, unless one switched it off', async ({ page, browser, context, request }) => {
         const data = await fixtures(request);
         await logIn(context, data);
         const errors = watchErrors(page);
@@ -218,9 +218,15 @@ test.describe('friend: the commentator', () => {
         await fred.goto('/friend.html');
         await expect(fred.locator('#playStatus')).toContainText('rolled 5-1 and is moving');
 
-        // The chosen voice introduces itself.
+        // On from the start, for Fred until he switches it off.
+        await fred.locator('#settingsBtn').click();
+        await expect(fred.locator('#commentatorToggle')).toBeChecked();
+        await fred.locator('#commentatorToggle').uncheck();
+
+        // Switched on again, the commentator says hello.
         await page.locator('#settingsBtn').click();
-        await page.locator('#speechSelect').selectOption({ label: 'Leda (German)' });
+        await page.locator('#commentatorToggle').uncheck();
+        await page.locator('#commentatorToggle').check();
         await expect.poll(() => heard.map((query) => query.get('id'))).toEqual(['greeting']);
         await expect.poll(() => page.evaluate(() => window.piecesPlayed)).toBeGreaterThan(0);
         await page.keyboard.press('Escape');
@@ -231,14 +237,16 @@ test.describe('friend: the commentator', () => {
         await page.keyboard.press('Enter');
         await expect(fred.locator('#playLog')).toContainText('24/23 13/8');
         await expect.poll(() => heard.length).toBe(2);
-        expect(heard[1].get('voice')).toBe('female');
+        expect(heard[1].get('id')).not.toBe('greeting');
         await expect.poll(() => page.evaluate(() => window.piecesPlayed)).toBeGreaterThan(before);
         expect(heardByFred).toEqual([]);
 
         // The choice is remembered, and an old comment is not repeated.
-        await page.reload();
+        await Promise.all([page.reload(), fred.reload()]);
         await expect(page.locator('#playLog')).toContainText('24/23 13/8');
-        await expect(page.locator('#speechSelect')).toHaveValue('comment-female');
+        await expect(page.locator('#commentatorToggle')).toBeChecked();
+        await expect(fred.locator('#playLog')).toContainText('24/23 13/8');
+        await expect(fred.locator('#commentatorToggle')).not.toBeChecked();
         expect(heard).toHaveLength(2);
         // How the players stand is for the commentator only.
         const headers = { 'X-Play-Key': data.playKey, 'X-Play-Player': 'e2e-fred-browser' };

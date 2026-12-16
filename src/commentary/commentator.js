@@ -1,10 +1,10 @@
 'use strict';
 
 // The commentator of the friendly matches: after each action it picks the
-// moment worth a comment, if any, and the pages of the players who chose a
-// German voice fetch it. Both hear the same sentence, each in their voice. A
-// comment is only written once someone asks for it, so nothing is sent to
-// Google while nobody listens. What goes wrong here never disturbs the match:
+// moment worth a comment, if any, and the pages of the players who have the
+// commentator on fetch it. Both hear the same recording. A comment is only
+// written and spoken once someone asks for it, so nothing is sent to Google
+// while nobody listens. What goes wrong here never disturbs the match:
 // there is just no comment.
 
 const { matchMoments } = require('./moments');
@@ -15,7 +15,7 @@ const { log } = require('../log');
 const REMEMBERED = 10;
 // Comments that can still be fetched.
 const KEPT = 4;
-// The id of the sentence with which a voice introduces itself when it is chosen.
+// The id of the sentence with which the commentator says hello when switched on.
 const GREETING = 'greeting';
 
 /** What has been spoken so far, for any number of listeners, also ones who come later. */
@@ -78,16 +78,17 @@ function createCommentator({ config, knownNames = [], writeComment = gemini.writ
     let matchId = null;
     let comments = new Map();
     let lines = [];
-    const greetings = new Map();
+    const greeting = { recording: null };
 
-    function recordingOf(voices, voice, text) {
+    /** What is spoken once for everybody, kept in `item`; `text` gives the sentence. */
+    function recordingOf(item, text) {
         // A failed one may be tried again.
-        if (!voices.has(voice) || voices.get(voice).error) {
-            voices.set(voice, new Recording((async function* spoken() {
-                yield* speakStream(await text(), config.voices[voice], config);
-            }())));
+        if (!item.recording || item.recording.error) {
+            item.recording = new Recording((async function* spoken() {
+                yield* speakStream(await text(), config.voice, config);
+            }()));
         }
-        return voices.get(voice);
+        return item.recording;
     }
 
     /** The sentence of a comment, written when it is first asked for. */
@@ -100,8 +101,6 @@ function createCommentator({ config, knownNames = [], writeComment = gemini.writ
     }
 
     return {
-        voices: config.voices,
-
         /** An action of the match has finished; `since` was its latest event before that. */
         follow(match, since) {
             try {
@@ -115,7 +114,7 @@ function createCommentator({ config, knownNames = [], writeComment = gemini.writ
                 if (!fresh.length) return;
                 // One action may bring several, e.g. a blunder and then a roll that cannot be played.
                 const moment = fresh.reduce((best, item) => (item.weight > best.weight ? item : best));
-                comments.set(`${match.id}:${moment.seq}`, { moment, text: null, voices: new Map() });
+                comments.set(`${match.id}:${moment.seq}`, { moment, text: null, recording: null });
                 while (comments.size > KEPT) comments.delete(comments.keys().next().value);
             } catch (error) {
                 log(`No comment on the friend match: ${error.message}`);
@@ -130,17 +129,14 @@ function createCommentator({ config, knownNames = [], writeComment = gemini.writ
         /**
          * A comment as it is being spoken: pieces of 16-bit PCM, mono, 24 kHz.
          * @param {string} id from latest(), or 'greeting'
-         * @param {string} voice a key of `voices`
-         * @returns {AsyncGenerator<Buffer>|null} null if there is no such comment or voice
+         * @returns {AsyncGenerator<Buffer>|null} null if there is no such comment
          */
-        listen(id, voice) {
-            if (!Object.hasOwn(config.voices, voice)) return null;
+        listen(id) {
             if (id === GREETING) {
-                const text = async () => `Hallo, hier ist ${config.voices[voice]}. Dann zeigt mal, was ihr könnt.`;
-                return recordingOf(greetings, voice, text).listen();
+                return recordingOf(greeting, async () => `Hallo, hier ist ${config.voice}. Dann zeigt mal, was ihr könnt.`).listen();
             }
             const comment = comments.get(id);
-            return comment ? recordingOf(comment.voices, voice, () => textOf(comment)).listen() : null;
+            return comment ? recordingOf(comment, () => textOf(comment)).listen() : null;
         }
     };
 }

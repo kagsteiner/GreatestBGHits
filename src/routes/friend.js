@@ -98,11 +98,11 @@ router.post('/friend/mark', requireFriendAccess, (req, res) => {
     }
 });
 
-// GET /friend/comment?id=…&voice=… - a comment of the commentator while it is being
-// spoken: 16-bit little-endian PCM, mono, 24 kHz. The state names the voices and the
-// latest id; id 'greeting' lets a voice introduce itself.
+// GET /friend/comment?id=… - a comment of the commentator while it is being
+// spoken: 16-bit little-endian PCM, mono, 24 kHz. The state names the latest id;
+// with id 'greeting' the commentator says hello.
 router.get('/friend/comment', requireFriendAccess, async (req, res) => {
-    const speech = getFriendTable().commentator?.listen(String(req.query.id || ''), String(req.query.voice || ''));
+    const speech = getFriendTable().commentator?.listen(String(req.query.id || ''));
     if (!speech) return res.status(404).json({ error: 'no such comment' });
     try {
         // The first piece decides whether there is a comment at all.

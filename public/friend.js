@@ -11,7 +11,7 @@ import {
 } from './matchPage.js';
 import { playFetch, positionRequest } from './playClient.js';
 import { checkersMoved, initSounds, playAwesome, playChecker, playCheckers, playDice } from './sounds.js';
-import { hearComment, offerCommentators } from './commentary.js';
+import { hearComment, initCommentator, offerCommentator } from './commentary.js';
 import { signed } from './analysisView.js';
 import { createAnalysisPanel } from './analysisPanel.js';
 
@@ -439,7 +439,7 @@ function render(force = false) {
     renderGame();
   }
   showTentative();
-  offerCommentators(table.commentary?.voices);
+  offerCommentator(Boolean(table.commentary));
   // Like the sounds: nothing about what was there when the page opened.
   hearComment(table.commentary?.comment, { silent: !soundsLive });
 }
@@ -678,6 +678,7 @@ function showMarked(match, item) {
 
 function bindEvents() {
   initSounds();
+  initCommentator();
   $('#joinForm').addEventListener('submit', (event) => {
     event.preventDefault();
     join($('#nameInput').value.trim());
