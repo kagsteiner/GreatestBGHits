@@ -190,6 +190,64 @@ test.describe('friend', () => {
     });
 });
 
+test.describe('friend: the commentator', () => {
+    test('comments on a blunder for the player who chose a voice, and only for them', async ({ page, browser, context, request }) => {
+        const data = await fixtures(request);
+        await logIn(context, data);
+        const errors = watchErrors(page);
+        const listenTo = (target) => {
+            const asked = [];
+            target.on('request', (sent) => { if (sent.url().includes('/friend/comment?')) asked.push(new URL(sent.url()).searchParams); });
+            return asked;
+        };
+        const heard = listenTo(page);
+        await page.addInitScript(() => {
+            window.piecesPlayed = 0;
+            const start = AudioBufferSourceNode.prototype.start;
+            AudioBufferSourceNode.prototype.start = function counted(...args) {
+                window.piecesPlayed += 1;
+                return start.apply(this, args);
+            };
+        });
+        await startFriendMatch(page, request, data);
+        const fredContext = await browser.newContext({ viewport: SIZES.desktop.viewport });
+        await logIn(fredContext, data, 'Fred');
+        await fredContext.addInitScript(() => localStorage.setItem('bgPlayPlayer', 'e2e-fred-browser'));
+        const fred = await fredContext.newPage();
+        const heardByFred = listenTo(fred);
+        await fred.goto('/friend.html');
+        await expect(fred.locator('#playStatus')).toContainText('rolled 5-1 and is moving');
+
+        // The chosen voice introduces itself.
+        await page.locator('#settingsBtn').click();
+        await page.locator('#speechSelect').selectOption({ label: 'Leda (German)' });
+        await expect.poll(() => heard.map((query) => query.get('id'))).toEqual(['greeting']);
+        await expect.poll(() => page.evaluate(() => window.piecesPlayed)).toBeGreaterThan(0);
+        await page.keyboard.press('Escape');
+        const before = await page.evaluate(() => window.piecesPlayed);
+
+        await moveChecker(page, 24, 23);
+        await moveChecker(page, 13, 8);
+        await page.keyboard.press('Enter');
+        await expect(fred.locator('#playLog')).toContainText('24/23 13/8');
+        await expect.poll(() => heard.length).toBe(2);
+        expect(heard[1].get('voice')).toBe('female');
+        await expect.poll(() => page.evaluate(() => window.piecesPlayed)).toBeGreaterThan(before);
+        expect(heardByFred).toEqual([]);
+
+        // The choice is remembered, and an old comment is not repeated.
+        await page.reload();
+        await expect(page.locator('#playLog')).toContainText('24/23 13/8');
+        await expect(page.locator('#speechSelect')).toHaveValue('comment-female');
+        expect(heard).toHaveLength(2);
+        // How the players stand is for the commentator only.
+        const headers = { 'X-Play-Key': data.playKey, 'X-Play-Player': 'e2e-fred-browser' };
+        expect(await (await request.get('/friend/state', { headers })).text()).not.toContain('"told"');
+        await fredContext.close();
+        expect(errors).toEqual([]);
+    });
+});
+
 test.describe('friend: a roll that cannot be played', () => {
     test('stays on the roller\'s side, greyed out, until the other player has moved', async ({ page, browser, context, request }) => {
         const data = await fixtures(request);

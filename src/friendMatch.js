@@ -133,6 +133,8 @@ class FriendTable extends MatchCore {
         this.match = null;
         // Something both players should read in the lobby, e.g. that a match was aborted.
         this.notice = null;
+        // Speaks about the match, if set (src/commentary/commentator.js).
+        this.commentator = null;
     }
 
     seatOf(browser) {
@@ -441,12 +443,16 @@ class FriendTable extends MatchCore {
         }
     }
 
-    /** An event for the pages, also kept in the game's log for the review. */
-    emit(match, events, event) {
+    /**
+     * An event for the pages, also kept in the game's log for the review.
+     * `told` is for the commentator (src/commentary/moments.js): only the log has
+     * it, as it would tell the players how they stand.
+     */
+    emit(match, events, { told, ...event }) {
         match.eventSeq += 1;
         const entry = { seq: match.eventSeq, game: match.gameNumber, ...event };
         events.push(entry);
-        this.currentGame(match).log.push(entry);
+        this.currentGame(match).log.push(told ? { ...entry, told } : entry);
     }
 
     /**
@@ -467,6 +473,7 @@ class FriendTable extends MatchCore {
      * Luck of a roll: the equity after the best play with this roll, minus the
      * average of that over all rolls, from the roller's view. Measured with a
      * static evaluation, so it is quick: 21 small requests (15 for the opening).
+     * @returns {Promise<{ luck: number, average: number }>} `average`: how the roller stood before the roll
      */
     async luckOf(match, seat, dice, { opening = false } = {}) {
         const ogid = this.ogid(match);
@@ -486,7 +493,7 @@ class FriendTable extends MatchCore {
         const luck = equities[index] - average;
         match.stats[seat].luck += luck;
         match.stats[seat].rolls += 1;
-        return luck;
+        return { luck, average };
     }
 
     get rankedPlays() {
@@ -508,8 +515,13 @@ class FriendTable extends MatchCore {
         match.tentative = null;
     }
 
+    actionStarting(match) {
+        match.actionSeq = match.eventSeq;
+    }
+
     actionFinished(match, failure) {
         if (failure) return;
+        this.commentator?.follow(match, match.actionSeq);
         if (match.phase === 'match-over') {
             this.save(match);
             this.closeOpen(match);
@@ -536,7 +548,8 @@ class FriendTable extends MatchCore {
     }
 
     async rollDetails(match, seat, dice, opening) {
-        return { luck: round3(await this.luckOf(match, seat, dice, { opening })) };
+        const { luck, average } = await this.luckOf(match, seat, dice, { opening });
+        return { luck: round3(luck), told: { equity: round3(average) } };
     }
 
     /** A missed double has no line of its own in the move list unless it was a mistake. */
@@ -550,7 +563,9 @@ class FriendTable extends MatchCore {
 
     moveDetails(match, seat, decision, rating) {
         const awesome = countAwesome(match.stats[seat], rating, decision.loss);
-        return { ...flagOf(decision), ...(awesome ? { awesome: true } : {}) };
+        const [best, second] = rating.moves;
+        const told = { gap: second ? round3(best.equity - second.equity) : 0, plays: match.legal.plays.length };
+        return { ...flagOf(decision), ...(awesome ? { awesome: true } : {}), told };
     }
 
     /**
@@ -577,6 +592,8 @@ class FriendTable extends MatchCore {
         }));
         return {
             you, seats, lengths: FRIEND_LENGTHS, plies: this.plies, notice: this.notice,
+            // The voices to choose from, and the latest comment to fetch.
+            commentary: this.commentator ? { voices: this.commentator.voices, comment: this.commentator.latest(this.match?.id) } : null,
             adjourned: this.openMatches().filter((open) => open.id !== this.match?.id),
             match: this.match ? this.snapshot(this.match, you) : null
         };

@@ -3,7 +3,8 @@
    takes per voice: two relaxed and two enthusiastic speakers). Sounds can
    overlap; browsers play them only after the player has clicked on the page
    once. The #soundToggle checkbox turns all of them on and off, the
-   #speechSelect chooses the voice (or none); both choices are remembered. */
+   #speechSelect chooses the voice (or none); both choices are remembered.
+   The friendly match adds its commentators to the voices (commentary.js). */
 import { $ } from './boardView.js';
 
 const SOUND_STORAGE = 'bgSound';
@@ -24,6 +25,8 @@ const CHECKER_GAP_MS = 180;
 
 let enabled = true;
 let speech = 'none';
+// More voices by their key, each with a function that lets the player hear it.
+const extraVoices = new Map();
 const lastPicked = new Map();
 const preloaded = new Map();
 
@@ -98,8 +101,7 @@ export function checkersMoved(move) {
 
 function storedSpeech() {
   try {
-    const value = window.localStorage.getItem(SPEECH_STORAGE);
-    return value in AWESOME_SOUNDS ? value : 'none';
+    return window.localStorage.getItem(SPEECH_STORAGE) || 'none';
   } catch {
     return 'none';
   }
@@ -111,6 +113,27 @@ function storeSpeech(value) {
   } catch {
     // no speech next time
   }
+}
+
+const knownVoice = (value) => Object.hasOwn(AWESOME_SOUNDS, value) || extraVoices.has(value);
+
+/** The key of the chosen voice; 'none' without one or with the sound off. */
+export function chosenVoice() {
+  return enabled && knownVoice(speech) ? speech : 'none';
+}
+
+/** Add a voice to the #speechSelect; `sample` is called when the player chooses it. */
+export function addVoice(key, label, title, sample) {
+  const select = $('#speechSelect');
+  if (!select || extraVoices.has(key)) return;
+  extraVoices.set(key, sample);
+  const option = document.createElement('option');
+  option.value = key;
+  option.textContent = label;
+  option.title = title;
+  select.appendChild(option);
+  // It may be the one chosen last time.
+  if (speech === key) select.value = key;
 }
 
 /** Load the sounds and connect the #soundToggle checkbox and the #speechSelect. */
@@ -128,12 +151,13 @@ export function initSounds() {
   }
   const select = $('#speechSelect');
   if (select) {
-    select.value = speech;
+    select.value = knownVoice(speech) ? speech : 'none';
     select.addEventListener('change', () => {
-      speech = select.value in AWESOME_SOUNDS ? select.value : 'none';
+      speech = select.value;
       storeSpeech(speech);
       // Let the player hear the voice they chose; give the keys back to the game shortcuts.
-      playAwesome();
+      if (extraVoices.has(speech)) extraVoices.get(speech)();
+      else playAwesome();
       select.blur();
     });
   }

@@ -75,6 +75,18 @@ re-evaluated at the same depth, so all four options have comparable equities.
 Cube quizzes are graded from the no double / double-take / double-pass
 equities, which are money-equivalent (EMG) in match play.
 
+The friendly match can have a commentator: German voices in the Speech menu that
+say a sentence about notable moments, written and spoken by Gemini from the
+engine's numbers. They are offered only with a key:
+
+```dotenv
+GEMINI_API_KEY=
+GEMINI_VOICE_FEMALE=Leda
+GEMINI_VOICE_MALE=Algieba
+# Optional: a player as they sit down, and what the commentator calls whoever plays them
+COMMENTARY_NAMES=Anton,Bernd
+```
+
 ## The engine in the browser
 
 The quiz, play, friend and review pages also run DarkBGHelmet themselves,

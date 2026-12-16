@@ -4,7 +4,8 @@
 // play account with a finished match, and a fake engine at the friend table,
 // in matches against the engine and for analyses, with dice that always give 5-1, so
 // matches go the same way every time. POST /__e2e/reset clears the table;
-// POST /__e2e/no-move makes the next roll one that cannot be played.
+// POST /__e2e/no-move makes the next roll one that cannot be played. The
+// commentators at the friend table only hum; nothing goes to Gemini.
 
 const fs = require('fs');
 const os = require('os');
@@ -28,6 +29,7 @@ const { database, writeQuizzes } = require('../src/storage');
 const { applyCubeAnalysis } = require('../src/quizAnalysis');
 const { createFriendStore } = require('../src/friendStore');
 const { createPlayStore } = require('../src/playStore');
+const { createCommentator } = require('../src/commentary/commentator');
 const { getFriendTable } = require('../src/friendMatch');
 const { setPosition } = require('../src/matchCore');
 const { getPlayMatches } = require('../src/playMatch');
@@ -220,6 +222,14 @@ const table = getFriendTable();
 table.engineOverride = fakeEngine();
 table.randomInt = dieFive();
 table.waitMs = Infinity;
+table.commentator = createCommentator({
+    config: { voices: { female: 'Leda', male: 'Algieba' } },
+    writeComment: async (moment) => moment.facts.join('. '),
+    speakStream: async function* hum() {
+        const samples = new Int16Array(4800).map((_, index) => 3000 * Math.sin(index / 10));
+        for (let piece = 0; piece < 3; piece++) yield Buffer.from(samples.buffer);
+    }
+});
 const matches = getPlayMatches();
 matches.engineOverride = table.engineOverride;
 matches.randomInt = dieFive();

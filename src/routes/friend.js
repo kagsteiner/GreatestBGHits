@@ -6,6 +6,9 @@
 // unfinished match to go on with later, and a history of the finished ones.
 
 const express = require('express');
+const { pipeline } = require('stream/promises');
+const { Readable } = require('stream');
+const { commentatorFromEnv } = require('../commentary/commentator');
 const { getFriendTable } = require('../friendMatch');
 const { createFriendStore } = require('../friendStore');
 const { matchToMat } = require('../matExport');
@@ -19,6 +22,7 @@ const { requireFriendAccess } = require('./playAccess');
 const router = express.Router();
 const friendStore = createFriendStore(database);
 getFriendTable().store = friendStore;
+getFriendTable().commentator = commentatorFromEnv();
 
 router.get('/friend/state', requireFriendAccess, (req, res) => {
     res.json(getFriendTable().state(req.playBrowser));
@@ -91,6 +95,29 @@ router.post('/friend/mark', requireFriendAccess, (req, res) => {
         res.json(getFriendTable().mark(req.playBrowser, id, marked !== false));
     } catch (error) {
         sendMatchError(res, error);
+    }
+});
+
+// GET /friend/comment?id=…&voice=… - a comment of the commentator while it is being
+// spoken: 16-bit little-endian PCM, mono, 24 kHz. The state names the voices and the
+// latest id; id 'greeting' lets a voice introduce itself.
+router.get('/friend/comment', requireFriendAccess, async (req, res) => {
+    const speech = getFriendTable().commentator?.listen(String(req.query.id || ''), String(req.query.voice || ''));
+    if (!speech) return res.status(404).json({ error: 'no such comment' });
+    try {
+        // The first piece decides whether there is a comment at all.
+        const first = await speech.next();
+        res.set({ 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+        await pipeline(Readable.from((async function* pieces() {
+            if (!first.done) yield first.value;
+            yield* speech;
+        }()), { objectMode: false }), res);
+    } catch (error) {
+        // A page that stopped listening is no failure.
+        if (error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
+        log(`Comment on the friend match failed: ${error.message}`);
+        if (!res.headersSent) res.status(502).json({ error: 'no comment this time' });
+        else res.destroy();
     }
 });
 
